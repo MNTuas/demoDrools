@@ -3,6 +3,8 @@ package com.demo.commission.service;
 import com.demo.commission.domain.CommissionContext;
 import com.demo.commission.domain.CommissionRuleConfig;
 import com.demo.commission.domain.PolicyConfig;
+import com.demo.commission.dto.CommissionBatchCalculateRequest;
+import com.demo.commission.dto.CommissionBatchCalculateResponse;
 import com.demo.commission.dto.CommissionCalculateRequest;
 import com.demo.commission.dto.CommissionCalculateResponse;
 import com.demo.commission.mock.MockDatabase;
@@ -68,39 +70,109 @@ public class CommissionEngineService {
             kieSession.dispose();
         }
 
-        BigDecimal agentTotal =
-                context.getResults().getOrDefault("PRODUCT_COMMISSION", BigDecimal.ZERO)
-                        .add(context.getResults().getOrDefault("KPI_BONUS", BigDecimal.ZERO))
-                        .add(context.getResults().getOrDefault("TEAM_BONUS", BigDecimal.ZERO));
-
-        BigDecimal f1Total = context.getResults().getOrDefault("F1_OVERRIDE", BigDecimal.ZERO);
-        BigDecimal f2Total = context.getResults().getOrDefault("F2_OVERRIDE", BigDecimal.ZERO);
+        BigDecimal totalAmount = context.getResults().values().stream()
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         return new CommissionCalculateResponse(
-                request.contractCode(),
-                request.agentCode(),
+                request.executionMode(),
+                request.referenceCode(),
+                request.orderCode(),
+                request.receiverCode(),
+                request.receiverType(),
                 context.getResults(),
-                agentTotal,
-                f1Total,
-                f2Total
+                totalAmount
+        );
+    }
+
+    public CommissionBatchCalculateResponse calculateBatch(CommissionBatchCalculateRequest request) {
+        List<CommissionCalculateResponse> results = request.items().stream()
+                .map(item -> calculate(fillBatchCommonFields(request, item)))
+                .toList();
+
+        BigDecimal totalAmount = results.stream()
+                .map(CommissionCalculateResponse::totalAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        return new CommissionBatchCalculateResponse(
+                request.executionMode(),
+                request.periodMonth(),
+                results,
+                totalAmount
+        );
+    }
+
+    private CommissionCalculateRequest fillBatchCommonFields(
+            CommissionBatchCalculateRequest batch,
+            CommissionCalculateRequest item
+    ) {
+        return new CommissionCalculateRequest(
+                batch.executionMode(),
+                item.referenceType(),
+                item.referenceCode(),
+                item.orderCode(),
+                item.receiverCode(),
+                item.receiverType(),
+                item.receiverRank(),
+                item.sellerCode(),
+                item.sellerRank(),
+                item.productCode(),
+                item.channel(),
+                item.regionCode(),
+                item.taskCode(),
+                item.premiumExTax(),
+                item.premiumAmount(),
+                item.ape(),
+                item.kpi(),
+                item.teamApe(),
+                item.monthlyTotalPremium(),
+                item.orderStatus(),
+                item.contractStatus(),
+                item.certificateIssued(),
+                batch.periodMonth(),
+                batch.effectiveDate(),
+                batch.transactionDate(),
+                batch.currency()
         );
     }
 
     private CommissionContext buildContext(CommissionCalculateRequest request) {
         CommissionContext context = new CommissionContext();
 
-        context.put("APE", request.ape());
+        context.put("EXECUTION_MODE", request.executionMode());
+
+        context.put("REFERENCE_TYPE", request.referenceType());
+        context.put("REFERENCE_CODE", request.referenceCode());
+        context.put("ORDER_CODE", request.orderCode());
+
+        context.put("RECEIVER_CODE", request.receiverCode());
+        context.put("RECEIVER_TYPE", request.receiverType());
+        context.put("RECEIVER_RANK", request.receiverRank());
+
+        context.put("SELLER_CODE", request.sellerCode());
+        context.put("SELLER_RANK", request.sellerRank());
+
         context.put("PRODUCT_CODE", request.productCode());
-        context.put("PRODUCT_GROUP", request.productGroup());
         context.put("CHANNEL", request.channel());
-        context.put("REGION", request.region());
-        context.put("REGION_GROUP", request.regionGroup());
-        context.put("RANK", request.rank());
-        context.put("RANK_GROUP", request.rankGroup());
+        context.put("REGION_CODE", request.regionCode());
+        context.put("TASK_CODE", request.taskCode());
+
+        context.put("PREMIUM_EX_TAX", request.premiumExTax());
+        context.put("PREMIUM_AMOUNT", request.premiumAmount());
+        context.put("APE", request.ape());
+
         context.put("KPI", request.kpi());
         context.put("TEAM_APE", request.teamApe());
-        context.put("HAS_F1", request.hasF1());
-        context.put("HAS_F2", request.hasF2());
+        context.put("MONTHLY_TOTAL_PREMIUM", request.monthlyTotalPremium());
+
+        context.put("ORDER_STATUS", request.orderStatus());
+        context.put("CONTRACT_STATUS", request.contractStatus());
+        context.put("CERTIFICATE_ISSUED", request.certificateIssued());
+
+        context.put("PERIOD_MONTH", request.periodMonth());
+        context.put("EFFECTIVE_DATE", request.effectiveDate());
+        context.put("TRANSACTION_DATE", request.transactionDate());
+
+        context.put("CURRENCY", request.currency());
 
         return context;
     }

@@ -40,8 +40,22 @@ public class PolicyResolverService {
         for (PolicyAssignmentConfig assignment : policyAssignments) {
             Object actualValue = context.get(assignment.assignmentType());
 
+            if (actualValue == null) {
+                return false;
+            }
+
             if ("=".equals(assignment.assignmentOperator())) {
-                if (actualValue == null || !actualValue.toString().equals(assignment.assignmentValue())) {
+                if (!actualValue.toString().equalsIgnoreCase(assignment.assignmentValue())) {
+                    return false;
+                }
+            }
+
+            if ("IN".equals(assignment.assignmentOperator())) {
+                boolean matched = List.of(assignment.assignmentValue().split(",")).stream()
+                        .map(String::trim)
+                        .anyMatch(v -> v.equalsIgnoreCase(actualValue.toString()));
+
+                if (!matched) {
                     return false;
                 }
             }

@@ -29,7 +29,16 @@ public class CommissionCalculationService {
             return false;
         }
 
-        if (rule.dependsOnRuleCode() != null && !context.getResults().containsKey(rule.dependsOnRuleCode())) {
+        String contextMode = String.valueOf(context.get("EXECUTION_MODE"));
+
+        if (rule.executionMode() != null
+                && !"ALL".equals(rule.executionMode())
+                && !rule.executionMode().equals(contextMode)) {
+            return false;
+        }
+
+        if (rule.dependsOnRuleCode() != null
+                && !context.getResults().containsKey(rule.dependsOnRuleCode())) {
             return false;
         }
 
@@ -64,10 +73,19 @@ public class CommissionCalculationService {
 
         return switch (operator) {
             case "=" -> actual.toString().equalsIgnoreCase(expected);
+
+            case "IN" -> {
+                String actualText = actual.toString();
+                yield List.of(expected.split(",")).stream()
+                        .map(String::trim)
+                        .anyMatch(v -> v.equalsIgnoreCase(actualText));
+            }
+
             case ">=" -> new BigDecimal(actual.toString()).compareTo(new BigDecimal(expected)) >= 0;
             case "<=" -> new BigDecimal(actual.toString()).compareTo(new BigDecimal(expected)) <= 0;
             case ">" -> new BigDecimal(actual.toString()).compareTo(new BigDecimal(expected)) > 0;
             case "<" -> new BigDecimal(actual.toString()).compareTo(new BigDecimal(expected)) < 0;
+
             default -> throw new IllegalArgumentException("Unsupported operator: " + operator);
         };
     }
@@ -135,7 +153,27 @@ public class CommissionCalculationService {
             context.put("TIER_RATE", tierRate);
         }
 
+        if (tokens.contains("FIXED_AMOUNT")) {
+            BigDecimal fixedAmount = resolveFixedAmount(rule.id(), context);
+            evalVars.put("FIXED_AMOUNT", fixedAmount);
+            context.put("FIXED_AMOUNT", fixedAmount);
+        }
+
         return evalVars;
+    }
+
+    private BigDecimal resolveFixedAmount(Long ruleId, CommissionContext context) {
+        BigDecimal value = context.getDecimal("MONTHLY_TOTAL_PREMIUM");
+
+        return db.tiers().stream()
+                .filter(t -> t.ruleId().equals(ruleId))
+                .filter(t -> "ACTIVE".equals(t.status()))
+                .filter(t -> value.compareTo(t.minValue()) >= 0)
+                .filter(t -> t.maxValue() == null || value.compareTo(t.maxValue()) <= 0)
+                .sorted(Comparator.comparing(TierConfig::priority))
+                .findFirst()
+                .map(TierConfig::bonusValue)
+                .orElse(BigDecimal.ZERO);
     }
 
     private Set<String> extractExpressionTokens(String expression) {
@@ -184,26 +222,44 @@ public class CommissionCalculationService {
         return db.rateMatrices().stream()
                 .filter(r -> r.ruleId().equals(ruleId))
                 .filter(r -> "ACTIVE".equals(r.status()))
-                .filter(r -> rateConditionsPass(r.id(), context))
+                .filter(r -> matchNullable(r.receiverType(), context.get("RECEIVER_TYPE")))
+                .filter(r -> matchNullable(r.receiverRank(), context.get("RECEIVER_RANK")))
+                .filter(r -> matchNullable(r.productCode(), context.get("PRODUCT_CODE")))
+                .filter(r -> matchNullable(r.rankCode(), context.get("SELLER_RANK")))
+                .filter(r -> matchNullable(r.regionCode(), context.get("REGION_CODE")))
+                .filter(r -> matchNullable(r.taskCode(), context.get("TASK_CODE")))
+                .filter(r -> matchNullable(r.channel(), context.get("CHANNEL")))
                 .sorted(Comparator.comparing(RateMatrixConfig::priority))
                 .findFirst()
                 .map(RateMatrixConfig::rateValue)
                 .orElse(BigDecimal.ZERO);
     }
 
-    private boolean rateConditionsPass(Long rateMatrixId, CommissionContext context) {
-        List<RateMatrixConditionConfig> conditions = db.rateMatrixConditions().stream()
-                .filter(c -> c.rateMatrixId().equals(rateMatrixId))
-                .toList();
-
-        for (RateMatrixConditionConfig condition : conditions) {
-            Object actual = context.get(condition.variableCode());
-
-            if (!compare(actual, condition.operator(), condition.compareValue())) {
-                return false;
-            }
+    private boolean matchNullable(String configValue, Object actualValue) {
+        if (configValue == null || "NULL".equalsIgnoreCase(configValue)) {
+            return true;
         }
 
-        return true;
+        if (actualValue == null) {
+            return false;
+        }
+
+        return configValue.equalsIgnoreCase(actualValue.toString());
     }
+
+//    private boolean rateConditionsPass(Long rateMatrixId, CommissionContext context) {
+//        List<RateMatrixConditionConfig> conditions = db.rateMatrixConditions().stream()
+//                .filter(c -> c.rateMatrixId().equals(rateMatrixId))
+//                .toList();
+//
+//        for (RateMatrixConditionConfig condition : conditions) {
+//            Object actual = context.get(condition.variableCode());
+//
+//            if (!compare(actual, condition.operator(), condition.compareValue())) {
+//                return false;
+//            }
+//        }
+//
+//        return true;
+//    }
 }

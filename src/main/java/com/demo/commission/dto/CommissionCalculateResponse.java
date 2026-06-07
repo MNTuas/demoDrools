@@ -4,11 +4,12 @@ import java.math.BigDecimal;
 import java.util.Map;
 
 public record CommissionCalculateResponse(
-        String contractCode,
-        String agentCode,
+        String executionMode,
+        String referenceCode,
+        String orderCode,
+        String receiverCode,
+        String receiverType,
         Map<String, BigDecimal> ruleResults,
-        BigDecimal agentTotal,
-        BigDecimal f1Total,
-        BigDecimal f2Total
+        BigDecimal totalAmount
 ) {
 }
