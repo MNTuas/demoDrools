@@ -1,0 +1,18 @@
+package rules;
+
+import com.demo.commission.domain.CommissionContext;
+import com.demo.commission.domain.CommissionRuleConfig;
+import com.demo.commission.service.CommissionCalculationService;
+global com.demo.commission.service.CommissionCalculationService calculationService;
+
+rule "Execute Commission Rule From DB Config"
+agenda-group "COMMISSION"
+salience 100
+no-loop true
+when
+    $ctx : CommissionContext()
+    $rule : CommissionRuleConfig()
+    eval(calculationService.canRun($rule, $ctx))
+then
+    calculationService.execute($rule, $ctx);
+end

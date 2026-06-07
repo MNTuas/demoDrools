@@ -1,0 +1,2 @@
+@('src\main\java\com\demo\commission\config','src\main\java\com\demo\commission\controller','src\main\java\com\demo\commission\domain','src\main\java\com\demo\commission\dto','src\main\java\com\demo\commission\mock','src\main\java\com\demo\commission\service','src\main\resources\META-INF','src\main\resources\rules') | ForEach-Object { New-Item -ItemType Directory -Path "$PSScriptRoot\$_" -Force | Out-Null }
+Write-Host "✓ Directory structure created"

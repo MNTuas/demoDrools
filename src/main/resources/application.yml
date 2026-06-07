@@ -1,0 +1,15 @@
+spring:
+  application:
+    name: commission-service
+  jpa:
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.MySQL8Dialect
+
+server:
+  port: 8080
+
+drools:
+  enabled: true
